@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Life Saver
+Comment=Explore quatro autômatos celulares
+Exec=life-saver
+Icon=life-saver
+Terminal=false
+Categories=Graphics;
+StartupWMClass=life-saver
