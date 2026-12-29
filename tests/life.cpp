@@ -220,9 +220,29 @@ void seededWorldsAreReproducible() {
     }
 }
 
+void allOpenings() {
+    for (int i=0;i<int(life::Scene::Count);++i) {
+        for (auto r:{Rule::Conway,Rule::Immigration,Rule::HighLife,Rule::Brain}) {
+            for (auto size:{8,35,96}) {
+                World a(size,size==8?8:size*9/16,r,57,life::Scene(i));
+                World b(size,size==8?8:size*9/16,r,57,life::Scene(i));
+                assert(a.population()>0);
+                for(int j=0;j<20;j++) {
+                    a.step(); b.step();
+                    assert(a.population()>0 && a.population()==b.population());
+                }
+                WorldTest::clear(a);
+                a.launch(0,0,1);
+                assert(a.population()>=3);
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main() {
+    allOpenings();
     conwayWrapsAndTracksAgeAndTrail();
     conwayGliderCrossesTheEdges();
     immigrationInheritsTheMajorityTeam();

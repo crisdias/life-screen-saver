@@ -52,7 +52,7 @@ Let the session sit idle until the screensaver starts. The plugin reads the scre
 ~/.local/bin/life-saver --help
 ```
 
-The first command opens a window. Use `--screensaver` to preview the screensaver on every monitor and `--fullscreen` to run it on one monitor. In auto mode, Life Saver starts with a random rule and switches every 32 seconds at 9 generations per second. Adjust the defaults with `--seconds`, `--rate`, and `--cell`. Selecting a specific rule stops the rotation.
+The first command opens a window. Use `--screensaver` to preview the screensaver on every monitor and `--fullscreen` to run it on one monitor. In auto mode, Life Saver starts with a random rule and runs each rule for 32 seconds at 9 generations per second, with a brief reveal before each simulation. Adjust the defaults with `--seconds`, `--rate`, and `--cell`. Selecting a specific rule stops the rotation.
 
 | Key | Rule | Appearance and behavior |
 |---|---|---|
@@ -62,9 +62,41 @@ The first command opens a window. Use `--screensaver` to preview the screensaver
 | 4 | `brain` | Diamonds fire with two active neighbors and spend one generation in a refractory state after firing. |
 | 0 | `auto` | Resume rule rotation. |
 
+## Opening scenes
+
+![The nine Life Saver opening scenes](docs/openings.gif)
+
+Each opening draws an initial population from live cells. The selected rule takes over once the opening is visible. By default each monitor shuffles all nine scenes, showing each once per round. War starts with Immigration in automatic playback.
+
+| Scene | Starting population |
+|---|---|
+| `big-bang` | A concentrated burst at the center |
+| `war` | Two opposing colonies in inherited colors under Immigration |
+| `panspermia` | A seeded planet, a moon and inbound trails |
+| `invasion` | A mothership and two waves of ships above a colony |
+| `omarchy` | The Omarchy wordmark built from live cells |
+| `galaxy` | A spiral galaxy |
+| `kaleidoscope` | A mirrored pattern |
+| `eclipse` | A crescent and a broken halo around a dark center |
+| `circuit` | A network of circuit traces |
+
+```bash
+life-saver --list-scenes
+life-saver --seconds 5
+life-saver --scene omarchy --rule conway
+life-saver --scene war --rule immigration --fullscreen
+life-saver --scene galaxy --rule brain --seed 37
+```
+
+Use `--scene` to keep one opening while the rules rotate. Specify both a scene and a rule to keep that combination. In window mode, press Left or Right to browse and pin a scene, 1–4 to change the rule, or 0 to resume automatic selection of both.
+
+Click to drop a glider in Conway, a replicator in HighLife, or a small cluster in Brian’s Brain. In Immigration, left and right clicks plant rival colonies. Press the period key to pause and advance one generation at a time.
+
 Press R to reseed and Space to pause. Esc, Enter, and Q quit in any mode. In `--screensaver` mode, only the quit keys are active.
 
 Life Saver reseeds an empty grid. When 18 consecutive generations match states already seen in its 64-generation history, it adds a pattern to a sparsely populated area. Cell trails last six generations. In Brian’s Brain, the first trail frame represents the refractory state.
+
+The Omarchy scene uses a cellular rendering of the Omarchy logo. See the [Omarchy license notice](omarchy/life-saver.idle/LICENSE).
 
 ## Save a generation as an image
 
@@ -72,4 +104,4 @@ Life Saver reseeds an empty grid. When 18 consecutive generations match states a
 ~/.local/bin/life-saver --rule immigration --seed 21 --cell 7 --size 840x448 --frames 55 --snapshot /tmp/life-saver.png
 ```
 
-Use the same seed, dimensions, cell size, rule, and generation to reproduce the composition. Colors depend on the theme loaded at startup. Snapshot mode uses a software renderer and runs without a window.
+Omit `--frames` to capture the opening itself. Use the same seed, scene, dimensions, cell size, rule, and generation to reproduce the composition. Colors depend on the theme loaded at startup. Snapshot mode uses a software renderer and runs without a window.

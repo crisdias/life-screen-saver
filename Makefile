@@ -3,17 +3,17 @@ CPPFLAGS += -Isrc $(shell pkg-config --cflags sdl2 libpng)
 LDLIBS += $(shell pkg-config --libs sdl2 libpng)
 PREFIX ?= $(HOME)/.local
 
-build/life-saver: src/main.cpp src/render.hpp src/life.hpp | build
+build/life-saver: src/main.cpp src/render.hpp src/life.hpp src/scenes.hpp src/omarchy.hpp | build
 	$(CXX) -std=c++17 $(CPPFLAGS) $(CXXFLAGS) $< -o $@ $(LDLIBS)
 
 build:
 	mkdir -p $@
 
-build/test-life: tests/life.cpp src/life.hpp | build
+build/test-life: tests/life.cpp src/life.hpp src/scenes.hpp src/omarchy.hpp | build
 	$(CXX) -std=c++17 $(CPPFLAGS) $(CXXFLAGS) $< -o $@
 
 .PHONY: test install
-build/test-viewer: tests/viewer.cpp src/main.cpp src/render.hpp src/life.hpp | build
+build/test-viewer: tests/viewer.cpp src/main.cpp src/render.hpp src/life.hpp src/scenes.hpp src/omarchy.hpp | build
 	$(CXX) -std=c++17 $(CPPFLAGS) $(CXXFLAGS) $< -o $@ $(LDLIBS)
 
 test: build/test-life build/test-viewer build/life-saver

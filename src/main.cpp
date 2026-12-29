@@ -5,11 +5,15 @@
 #include <random>
 
 constexpr const char* names[]={"conway","immigration","highlife","brain"};
+using life::Scene;
+constexpr int sceneCount=int(Scene::Count);
+static_assert(std::size(life::sceneNames)==sceneCount);
 static volatile std::sig_atomic_t stopped=0;
 static void stop(int) { stopped=1; }
 
 struct Options {
     int w=1152,h=648,pitch=10,frames=0,rate=9,seconds=32,rule=-1;
+    int scene=-1;
     unsigned seed=std::random_device{}();
     bool fullscreen=false,saver=false;
     std::string output;
@@ -33,6 +37,7 @@ Options parse(int argc,char** argv) {
         if(arg=="--help" || arg=="-h") {
             std::cout << R"(Life Saver
   --rule auto|conway|immigration|highlife|brain   padrão auto
+  --scene NAME    abertura (auto por padrão, use --list-scenes)
   --seconds N     segundos por variante em auto (32)
   --rate N        gerações por segundo (9)
   --cell N        tamanho da célula em pixels (10)
@@ -42,9 +47,19 @@ Options parse(int argc,char** argv) {
   --screensaver   tela cheia em todos os monitores
   --frames N      encerrar após N gerações
   --snapshot PNG  salvar a geração solicitada sem abrir janela
-1–4 variante | 0 automático | R reiniciar | Espaço pausar | Esc, Enter ou Q sair
+1–4 variante | 0 automático | ← → cenas | R reiniciar | Espaço pausar
+Clique para semear | Ponto avança uma geração | Esc, Enter ou Q sair
 )";
             std::exit(0);
+        } else if(arg=="--list-scenes") {
+            for(auto name:life::sceneNames) std::cout<<name<<"\n";
+            std::exit(0);
+        } else if(arg=="--scene") {
+            auto s=next();
+            int k=0;
+            while(k<sceneCount && s!=life::sceneNames[k]) ++k;
+            if(k==sceneCount && s!="auto") throw std::invalid_argument("Cena inválida: "+s);
+            o.scene=k==sceneCount?-1:k;
         } else if(arg=="--rule") {
             auto s=next();
             int k=0;
@@ -82,6 +97,22 @@ struct Screen {
     std::unique_ptr<World> world;
     int w=0,h=0,cols=0,rows=0,index=0,ticks=0;
     unsigned seed;
+    std::array<Scene,sceneCount> deck{};
+    int slot=0;
+    Scene scene=Scene::BigBang;
+    bool opening=true;
+    Uint64 opened=0;
+    static constexpr Uint64 introMs=1800;
+    // Pair the two opposing armies with Immigration during automatic playback.
+    void shuffle() {
+        for(int i=0;i<sceneCount;i++) deck[i]=Scene(i);
+        std::mt19937 rng(seed);
+        std::shuffle(deck.begin(),deck.end(),rng);
+        const int war=(int(Rule::Immigration)-index+4)%4;
+        std::iter_swap(std::find(deck.begin(),deck.end(),Scene::War),deck.begin()+war);
+        if(deck[0]==scene && world && war!=0) std::swap(deck[0],deck[4]);
+        slot=0;
+    }
     Screen(Options o,int display):options(o),seed(o.seed+display*2654435761u) {
         if(!o.output.empty()) {
             surface.reset(SDL_CreateRGBSurfaceWithFormat(0,o.w,o.h,32,SDL_PIXELFORMAT_RGBA32));
@@ -101,6 +132,8 @@ struct Screen {
         }
         check(bool(renderer));
         index=o.rule<0?int(seed%4):o.rule;
+        if(o.rule<0 && o.scene==int(Scene::War)) index=int(Rule::Immigration);
+        shuffle();
         resize();
     }
     void resize() {
@@ -113,16 +146,39 @@ struct Screen {
     }
     void start() {
         ticks=0;
-        world=std::make_unique<World>(cols,rows,Rule(index),seed);
+        scene=options.scene<0?deck[slot]:Scene(options.scene);
+        world=std::make_unique<World>(cols,rows,Rule(index),seed,scene);
+        opening=true;
+        opened=SDL_GetTicks64();
         texture.reset(sprite(renderer.get(),Rule(index),options.pitch));
-        if(window) SDL_SetWindowTitle(window.get(),("Life Saver · "+std::string(names[index])).c_str());
+        if(window) SDL_SetWindowTitle(window.get(),("Life Saver · "+std::string(names[index])+" · "+life::sceneNames[int(scene)]).c_str());
+    }
+    void launch(const SDL_MouseButtonEvent& mouse) {
+        if(mouse.windowID!=SDL_GetWindowID(window.get())) return;
+        int ww,wh;
+        SDL_GetWindowSize(window.get(),&ww,&wh);
+        if(ww<=0 || wh<=0) return;
+        const int p=options.pitch;
+        int x=(mouse.x*w/ww-(w-cols*p)/2)/p;
+        int y=(mouse.y*h/wh-(h-rows*p)/2)/p;
+        world->launch(x,y,mouse.button==SDL_BUTTON_RIGHT);
+        opening=false;
+    }
+    void browse(int direction) {
+        options.scene=(int(scene)+direction+sceneCount)%sceneCount;
+        if(options.rule<0 && options.scene==int(Scene::War)) index=int(Rule::Immigration);
+        start();
     }
     void step() {
+        opening=false;
         if(options.rule<0 && ++ticks>=options.seconds*options.rate) {
-            index=(index+1)%4; ++seed; start();
+            index=(index+1)%4;
+            ++seed;
+            if(options.scene<0 && ++slot==sceneCount) shuffle();
+            start();
         } else world->step();
     }
-    void draw() {
+    void draw(float reveal=1.f) {
         auto r=renderer.get();
         auto bg=palette.bg;
         SDL_SetRenderDrawColor(r,bg.r,bg.g,bg.b,255);
@@ -135,7 +191,28 @@ struct Screen {
             const auto& c=world->at(x,y);
             if(!c.age && !c.trail) continue;
             auto ink=palette.ink(c,Rule(index));
-            SDL_SetTextureColorMod(texture.get(),ink.r*fade,ink.g*fade,ink.b*fade);
+            if(opening && index!=int(Rule::Immigration)) {
+                // Tint the seed by position. After the reveal, color tracks cell age.
+                const float u=(x+.5f)/cols, v=(y+.5f)/rows;
+                const float d=std::min(1.f,1.8f*std::hypot(u-.5f,v-.5f));
+                if(index==int(Rule::HighLife)) ink=mix(palette.gold,palette.rose,d);
+                else if(index==int(Rule::Brain)) ink=mix(palette.lilac,palette.gold,u);
+                else ink=mix(palette.mint,palette.lilac,(u+v)/2.f);
+            }
+            float light=fade;
+            if(reveal<1.f) {
+                // Let a pulse travel through the actual seed before generation one.
+                const float u=(x+.5f)/cols, v=(y+.5f)/rows;
+                float distance=std::hypot(u-.5f,v-.5f)*1.414214f;
+                if(scene==Scene::Omarchy) distance=.82f*u+.18f*v;
+                if(scene==Scene::War || scene==Scene::Invasion)
+                    distance=1.f-std::abs(2.f*u-1.f);
+                const float t=std::clamp((1.32f*reveal-distance)/.32f,0.f,1.f);
+                if(t==0.f) continue;
+                light*=t*t*(3.f-2.f*t);
+                ink=mix(ink,rgb(0xfff8ec),4.f*t*(1.f-t));
+            }
+            SDL_SetTextureColorMod(texture.get(),ink.r*light,ink.g*light,ink.b*light);
             SDL_Rect dst{(w-cols*p)/2+(x-1)*p,(h-rows*p)/2+(y-1)*p,3*p,3*p};
             check(SDL_RenderCopy(r,texture.get(),nullptr,&dst)==0);
         }
@@ -175,18 +252,26 @@ int run(Options o) {
                 reconnect=true;
             if(e.type==SDL_WINDOWEVENT && (e.window.event==SDL_WINDOWEVENT_SIZE_CHANGED ||
                 e.window.event==SDL_WINDOWEVENT_EXPOSED)) dirty=true;
+            if(!o.saver && e.type==SDL_MOUSEBUTTONDOWN) {
+                for(auto& s:screens) s->launch(e.button);
+                dirty=true;
+            }
             if(e.type!=SDL_KEYDOWN || e.key.repeat) continue;
             auto key=e.key.keysym.sym;
             if(key==SDLK_ESCAPE || key==SDLK_RETURN || key==SDLK_KP_ENTER || key==SDLK_q) return 0;
             if(o.saver) continue;
             if(key==SDLK_SPACE) paused=!paused;
+            if(key==SDLK_PERIOD) paused=true;
             for(auto& s:screens) {
                 if(key>=SDLK_0 && key<=SDLK_4) {
                     s->options.rule=int(key-SDLK_0)-1;
                     if(s->options.rule>=0) s->index=s->options.rule;
+                    else { s->options.scene=-1; s->shuffle(); }
                     s->start();
                 }
-                if(key==SDLK_r) s->world->reset();
+                if(key==SDLK_r) { ++s->seed; s->start(); }
+                if(key==SDLK_LEFT || key==SDLK_RIGHT) s->browse(key==SDLK_LEFT?-1:1);
+                if(key==SDLK_PERIOD) { s->opening=false; s->step(); }
             }
             dirty=true;
         }
@@ -196,15 +281,22 @@ int run(Options o) {
         if(now>=next) {
             next=now+1000/o.rate;
             if(!paused) {
-                for(auto& s:screens) s->step();
+                for(auto& s:screens)
+                    if(o.frames || !s->opening || now-s->opened>=Screen::introMs) s->step();
                 ++frame; dirty=true;
             }
         }
-        if(dirty) for(auto& s:screens) s->draw();
+        bool revealing=false;
+        for(auto& s:screens) {
+            const auto elapsed=SDL_GetTicks64()-s->opened;
+            const bool intro=s->opening && !paused && !o.frames && elapsed<Screen::introMs;
+            if(dirty || intro) s->draw(intro?std::min(1.f,elapsed/1100.f):1.f);
+            revealing|=intro;
+        }
         dirty=false;
         if(o.frames && frame>=o.frames) break;
         auto after=SDL_GetTicks64();
-        if(after<next) SDL_WaitEventTimeout(nullptr,int(std::min<Uint64>(next-after,50)));
+        if(after<next) SDL_WaitEventTimeout(nullptr,int(std::min<Uint64>(next-after,revealing?32:50)));
     }
     return 0;
 }

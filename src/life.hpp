@@ -14,6 +14,11 @@ namespace life {
 
 enum class Rule { Conway, Immigration, HighLife, Brain };
 
+} // namespace life
+
+#include "scenes.hpp"
+
+namespace life {
 struct Cell {
     int age = 0;
     int trail = 0;
@@ -22,8 +27,8 @@ struct Cell {
 
 class World {
 public:
-    World(int width, int height, Rule rule, unsigned seed)
-        : width_(width), height_(height), rule_(rule), random_(seed),
+    World(int width, int height, Rule rule, unsigned seed, Scene scene = Scene::Count)
+        : width_(width), height_(height), rule_(rule), scene_(scene), random_(seed),
           cells_(area(width, height)), next_(cells_.size()) {
         reset();
     }
@@ -39,7 +44,10 @@ public:
         population_ = 0;
         clearHistory();
 
-        if (std::min(width_, height_) < 6) {
+        if (scene_ != Scene::Count && std::min(width_, height_) >= 8) {
+            seedScene(scene_, width_, height_, rule_, random_,
+                      [this](int x, int y, int team) { add(x, y, team); });
+        } else if (std::min(width_, height_) < 6) {
             for (int y = 0; y < height_; ++y) {
                 for (int x = 0; x < width_; ++x) {
                     if (randomInt(4) == 0) {
@@ -56,6 +64,15 @@ public:
         if (population_ == 0) {
             add(randomInt(width_), randomInt(height_), 0);
         }
+    }
+
+    // Click to launch a ship, a replicator, or a small competing colony.
+    void launch(int x, int y, int team) {
+        if (rule_ == Rule::Brain) stamp(BrainShip, x, y, team);
+        else if (rule_ == Rule::HighLife) stamp(Replicator, x, y, team);
+        else if (rule_ == Rule::Immigration) stamp(Pentomino, x, y, team);
+        else stamp(Glider, x, y, team);
+        clearHistory();
     }
 
     void step() {
@@ -276,6 +293,7 @@ private:
     int width_;
     int height_;
     Rule rule_;
+    Scene scene_;
     std::mt19937 random_;
     std::vector<Cell> cells_;
     std::vector<Cell> next_;
