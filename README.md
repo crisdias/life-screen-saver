@@ -1,48 +1,75 @@
 # Life Saver
 
-Descanso de tela independente para Linux. Cada monitor recebe uma simulação própria, com bordas conectadas e cores do tema atual do Omarchy. Na ausência do tema, o aplicativo usa uma paleta interna. A prévia abaixo reúne quatro simulações. O aplicativo exibe uma por monitor, sem legendas.
+Life Saver is a standalone Linux screensaver based on Conway’s Game of Life and three related cellular automata. In screensaver mode, each monitor runs its own simulation on a grid that wraps at the edges. Life Saver uses the active Omarchy theme’s colors when available and a built-in palette otherwise.
 
-![Quatro variantes em execução](docs/preview.gif)
+![Four Life Saver variants running side by side](docs/preview.gif)
 
-## Usar
+## Install on Omarchy
 
-```bash
-life-saver
-life-saver --screensaver
-life-saver --rule highlife --fullscreen
-life-saver --help
-```
-
-O modo automático começa em uma variante aleatória e troca a cada 32 segundos a 9 gerações por segundo. Ajuste com `--seconds`, `--rate` e `--cell`. Uma regra explícita desativa a rotação.
-
-| Tecla | Regra | Aparência e dinâmica |
-|---|---|---|
-| 1 | `conway` | Quadrados arredondados mudam de cor com a idade. B3/S23. |
-| 2 | `immigration` | Círculos herdam a cor majoritária dos três pais. B3/S23. |
-| 3 | `highlife` | Hexágonos com replicadores. B36/S23. |
-| 4 | `brain` | Losangos com uma geração refratária após a ativação. Uma célula em repouso dispara com dois vizinhos ativos. |
-| 0 | `auto` | Retoma a rotação. |
-
-Na janela, use R para recomeçar e espaço para pausar. Esc, Enter e Q encerram o programa em todos os modos. Em `--screensaver`, só os atalhos de saída funcionam. O plugin do Omarchy cuida da inatividade e do bloqueio.
-
-Quando a população zera, o programa semeia outro tabuleiro imediatamente. Quando reconhece 18 estados consecutivos que já apareceram nas últimas 64 gerações, injeta um padrão em uma região pouco ocupada. Os rastros duram seis gerações. A primeira delas representa o estado refratário em Brian’s Brain.
-
-## Compilar e instalar
-
-Requer C++17, GNU Make, pkg-config, SDL2 e libpng. No Omarchy instalado a API SDL2 é fornecida por sdl2-compat. A renderização usa SDL com preferência por OpenGL ES e alternativa por software. A configuração do Omarchy fica separada do executável.
+Install the build dependencies, then clone, build, and install Life Saver. The plugin targets the Omarchy 4.6.3 shell.
 
 ```bash
+sudo pacman -S --needed git gcc make pkgconf sdl2-compat libpng
+git clone https://github.com/crisdias/life-screen-saver.git
+cd life-screen-saver
 make
 make test
 make install
 ```
 
-O destino padrão é `~/.local`. [Instalação e seleção do plugin de inatividade](omarchy/README.md).
+`make install` puts the executable at `~/.local/bin/life-saver` and installs a desktop entry and icon. Keep the default install location for the Omarchy plugin. On other Linux distributions, build with a C++17 compiler, GNU Make, pkg-config, SDL2, and libpng, then run the same make commands.
 
-## Reproduzir uma geração sem abrir janela
+## Activate on Omarchy
+
+Run these commands from the cloned repository to validate and copy the idle plugin.
 
 ```bash
-life-saver --rule immigration --seed 21 --cell 7 --size 840x448 --frames 55 --snapshot /tmp/life-saver.png
+omarchy plugin validate omarchy/life-saver.idle &&
+  mkdir -p ~/.config/omarchy/plugins &&
+  cp -r omarchy/life-saver.idle ~/.config/omarchy/plugins/
 ```
 
-Use a mesma semente, dimensões, tamanho de célula, variante e geração para reproduzir uma composição. As cores dependem do tema carregado ao iniciar. O modo de captura usa o renderizador por software.
+Open `~/.config/omarchy/shell.json` and make both changes in the same edit.
+
+- In `plugins`, add `{"id": "life-saver.idle"}` to use Life Saver in place of the stock screensaver. If an idle clone such as Airport Saver is already selected, replace its entry instead. For Airport Saver, replace `{"id": "airport-saver.idle"}` with `{"id": "life-saver.idle"}`.
+- In `disabledPlugins`, add `"omarchy.idle"` if it is missing. Create either array if it is missing. Keep the other entries and save the file.
+
+Omarchy reloads the configuration on save. From the Omarchy session, verify that `life-saver.idle` is enabled, that the other idle services are disabled, and that the timeouts match your settings.
+
+```bash
+omarchy plugin list
+omarchy shell idle status
+```
+
+Let the session sit idle until the screensaver starts. The plugin reads the screensaver and lock delays from the `idle` settings in `shell.json`. See the [Omarchy plugin guide](omarchy/README.md) for a JSON example and instructions to restore your previous screensaver.
+
+## Run Life Saver
+
+```bash
+~/.local/bin/life-saver
+~/.local/bin/life-saver --screensaver
+~/.local/bin/life-saver --rule highlife --fullscreen
+~/.local/bin/life-saver --help
+```
+
+The first command opens a window. Use `--screensaver` to preview the screensaver on every monitor and `--fullscreen` to run it on one monitor. In auto mode, Life Saver starts with a random rule and switches every 32 seconds at 9 generations per second. Adjust the defaults with `--seconds`, `--rate`, and `--cell`. Selecting a specific rule stops the rotation.
+
+| Key | Rule | Appearance and behavior |
+|---|---|---|
+| 1 | `conway` | Rounded squares change color as they age. B3/S23. |
+| 2 | `immigration` | Circles inherit the majority color of their three parents. B3/S23. |
+| 3 | `highlife` | Hexagons with replicating patterns. B36/S23. |
+| 4 | `brain` | Diamonds fire with two active neighbors and spend one generation in a refractory state after firing. |
+| 0 | `auto` | Resume rule rotation. |
+
+Press R to reseed and Space to pause. Esc, Enter, and Q quit in any mode. In `--screensaver` mode, only the quit keys are active.
+
+Life Saver reseeds an empty grid. When 18 consecutive generations match states already seen in its 64-generation history, it adds a pattern to a sparsely populated area. Cell trails last six generations. In Brian’s Brain, the first trail frame represents the refractory state.
+
+## Save a generation as an image
+
+```bash
+~/.local/bin/life-saver --rule immigration --seed 21 --cell 7 --size 840x448 --frames 55 --snapshot /tmp/life-saver.png
+```
+
+Use the same seed, dimensions, cell size, rule, and generation to reproduce the composition. Colors depend on the theme loaded at startup. Snapshot mode uses a software renderer and runs without a window.

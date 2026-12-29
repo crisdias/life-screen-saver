@@ -1,32 +1,33 @@
-# Life Saver no Omarchy
+# Life Saver on Omarchy
 
-O plugin `life-saver.idle` usa `~/.local/bin/life-saver --screensaver` como protetor de tela de inatividade. A integração deriva do plugin do Airport Saver, baseado no serviço `omarchy.idle`. Os tempos vêm de `idle.screensaver` e `idle.lock` em `~/.config/omarchy/shell.json`.
+The `life-saver.idle` plugin launches `~/.local/bin/life-saver --screensaver` when the session reaches its screensaver timeout. The plugin is based on the Airport Saver idle plugin, which is a clone of Omarchy’s built-in `omarchy.idle` service.
 
-## Instalar
+## Installation and activation
 
-Com o executável do Life Saver instalado em `~/.local/bin/life-saver`, rode estes comandos na raiz do projeto:
+Follow the [build and install instructions](../README.md#install-on-omarchy), then copy and activate the plugin using the [Omarchy setup steps](../README.md#activate-on-omarchy).
 
-```bash
-omarchy plugin validate omarchy/life-saver.idle
-mkdir -p ~/.config/omarchy/plugins
-cp -r omarchy/life-saver.idle ~/.config/omarchy/plugins/
+These are the relevant settings in `~/.config/omarchy/shell.json`. Merge them into the existing file and keep your other plugins and settings. If you already use a custom idle service, replace its entry in `plugins` so that only Life Saver handles the idle timers.
+
+```json
+{
+  "plugins": [
+    {"id": "life-saver.idle"}
+  ],
+  "disabledPlugins": [
+    "omarchy.idle"
+  ]
+}
 ```
 
-O Omarchy descobre o plugin pela pasta instalada. A seleção do protetor é feita em `shell.json`.
+Both `idle.screensaver` and `idle.lock` are measured in seconds from the start of inactivity. The defaults are 150 seconds for the screensaver and 300 seconds for the lock. Set the screensaver timeout below the lock timeout to see Life Saver before the screen locks.
 
-## Escolher o protetor de tela
+From the Omarchy session, run `omarchy plugin list` to verify that Life Saver is the only enabled idle plugin. Run `omarchy shell idle status` to see the active timeouts and whether Stay Awake or an application is suppressing inactivity handling. To test the visual effect directly, run `~/.local/bin/life-saver --screensaver` and press Esc to exit.
 
-No Omarchy 4.6.3, abra `~/.config/omarchy/shell.json`. Para trocar do Airport Saver para o Life Saver, substitua `"id": "airport-saver.idle"` por `"id": "life-saver.idle"` na lista `plugins`, mantendo `"omarchy.idle"` na lista `disabledPlugins`. Salve o arquivo. O shell aplica a mudança ao detectar o salvamento.
+## Restore your previous screensaver
 
-Se você estiver usando o protetor padrão, acrescente `{"id": "life-saver.idle"}` a `plugins` e `"omarchy.idle"` a `disabledPlugins` na mesma edição. Mantenha um único serviço de inatividade selecionado.
+Edit `~/.config/omarchy/shell.json` again.
 
-Para voltar ao Airport Saver, troque o ID de volta para `airport-saver.idle`. Para voltar ao padrão, remova a entrada do serviço personalizado de `plugins` e remova `"omarchy.idle"` de `disabledPlugins`.
+- To restore the stock Omarchy screensaver, remove the `life-saver.idle` entry from `plugins` and remove `"omarchy.idle"` from `disabledPlugins`.
+- To restore Airport Saver or another idle clone, replace `life-saver.idle` in `plugins` with the previous plugin’s ID, such as `airport-saver.idle`. Keep `"omarchy.idle"` in `disabledPlugins`.
 
-Confira a seleção e os tempos pelo terminal:
-
-```bash
-omarchy plugin list | awk 'NR == 1 || $1 ~ /^(airport-saver|life-saver|omarchy)\.idle$/'
-omarchy shell idle status
-```
-
-Para testar a tela cheia manualmente, rode `~/.local/bin/life-saver --screensaver`. O teste manual abre o aplicativo diretamente.
+Save the file and run `omarchy plugin list` to verify that the restored idle service is enabled.
